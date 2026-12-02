@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Every MPL Philippines Season 18 series, with draft, objectives and player analytics.">
+  <title>MLBB Matchlab</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <aside class="rail" aria-label="Workspace">
+    <a class="brand" href="#overview"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Matchlab<small>MLBB Analytics</small></span></a>
+    <nav aria-label="Analytics">
+      <a href="#overview" data-view="overview"><span class="nav-icon" aria-hidden="true">▤</span>Overview</a>
+      <a href="#series" data-view="series"><span class="nav-icon" aria-hidden="true">▥</span>Series</a>
+      <a href="#draft" data-view="draft"><span class="nav-icon" aria-hidden="true">▦</span>Draft</a>
+      <a href="#macro" data-view="macro"><span class="nav-icon" aria-hidden="true">◫</span>Macro</a>
+      <a href="#players" data-view="players"><span class="nav-icon" aria-hidden="true">≡</span>Players</a>
+      <a href="#data" data-view="data"><span class="nav-icon" aria-hidden="true">▣</span>Data</a>
+    </nav>
+    <div class="rail-footer"><strong>MPL Philippines</strong><span>Season 18</span></div>
+  </aside>
+  <main id="content" tabindex="-1">
+    <header class="toolbar">
+      <div class="context">MPL Philippines <span>/</span> Season 18</div>
+      <label class="scope">Scope <select id="scope" disabled><option>Loading match data</option></select></label>
+    </header>
+    <div id="view" class="page" aria-live="polite"><p>Loading match data…</p></div>
+  </main>
+</body>
+</html>
