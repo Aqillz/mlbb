@@ -222,3 +222,7 @@ tbody tr:hover { background: #f2f5fb; }
 .game-side b, .match-board-time strong { font: 700 clamp(1rem, 3vw, 1.65rem) var(--mono); }
 .game-side span, .match-board-time span { font-size: .74rem; color: #e4ebf7; }
 .match-board-time { background: #19253c; padding-inline: 12px; }
+.hero-name { display: inline-flex; align-items: center; gap: 8px; }
+.hero-portrait { display: block; flex: none; object-fit: cover; object-position: center 25%; background: #e5eaf2; border-radius: 4px; }
+.profile-identity .hero-portrait { object-fit: cover; object-position: center 25%; }
+.hero-controls { display: flex; }

@@ -36,7 +36,7 @@ view.addEventListener("error", event => {
 }, true);
 const timelines = new Map();
 const filters = { team: "", hero: "", draftSort: "presence", pair: "synergy", min: "2", playerTeam: "", role: "",
-  playerSort: "games", seriesTeam: "", seriesFilter: "", seriesPhase: "", seriesPage: 1, pairPage: 1, timelinePlayer: "" };
+  playerSort: "games", seriesTeam: "", seriesFilter: "", seriesPhase: "", seriesPage: 1, pairPage: 1, timelinePlayer: "", counterMin: "1" };
 const hero = id => esc(data.heroes[id] ?? id);
 const allGames = () => gamesIn(data, matchId);
 const selected = () => data.matches.find(match => match.id === matchId);
@@ -44,6 +44,7 @@ const route = () => {
   const [section, detail] = location.hash.slice(1).split("/");
   if (detail && section === "players") return "playerProfile";
   if (detail && section === "teams") return "teamProfile";
+  if (detail && section === "draft") return "heroProfile";
   return nav.some(link => link.dataset.view === section) ? section : "overview";
 };
 const teamTitle = code => code === "ONIC" ? "ONIC PH" : code;
@@ -52,6 +53,18 @@ const scopeName = match => match ? shortTitle(match) : ({ regular: "Regular seas
 const date = stamp => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(stamp));
 const tag = (side, label) => `<span class="tag ${side}">${esc(label)}</span>`;
 const empty = message => `<p class="empty">${esc(message)}</p>`;
+
+const heroPortraits = new Set(["atlas", "barats", "freya", "hirara", "marcel", "paquito"]);
+
+function heroPhoto(id) {
+  const image = heroPortraits.has(id) ? `assets/heroes/${id}.jpg` : "assets/blank.png";
+  return `<img class="hero-portrait" src="${image}" alt="" data-portrait loading="lazy" width="38" height="38">`;
+}
+
+function heroLink(id) {
+  if (!Object.hasOwn(data.heroes, id)) return hero(id) || "—";
+  return `<a class="hero-name entity-link" href="#draft/${esc(encodeURIComponent(id))}">${heroPhoto(id)}<span>${hero(id)}</span></a>`;
+}
 
 const teamHref = team => `#teams/${encodeURIComponent(team)}`;
 const playerHref = (team, name) => `#players/${encodeURIComponent(team)}/${encodeURIComponent(name)}`;
@@ -110,7 +123,7 @@ function teamsFor(games) {
 
 function draftTable(rows, limit, sortable = false) {
   return rows.length ? table(["Hero", "Picks", "Bans", "Presence", "Pick win %", "Roles"], rows.slice(0, limit).map(row =>
-    [hero(row.hero), row.picks, row.bans, `<span class="rate">${rate(row.presence)}</span>`,
+    [heroLink(row.hero), row.picks, row.bans, `<span class="rate">${rate(row.presence)}</span>`,
       rate(row.winRate), esc(row.roles.join(" / ") || "—")]), sortable ? { Picks: "picks", Bans: "bans", Presence: "presence", "Pick win %": "winRate", Roles: "roles" } : {}) : empty("No heroes match this filter.");
 }
 
@@ -245,9 +258,9 @@ function gameDraft(game) {
   const left = picks(a);
   const right = picks(b);
   return panel(`Game ${game.number} draft`, table(["Role", teamTitle(a), teamTitle(b)],
-    roles.map(role => [role, hero(left[role]), hero(right[role])])) +
+    roles.map(role => [role, heroLink(left[role]), heroLink(right[role])])) +
     table(["Ban slot", teamTitle(a), teamTitle(b)], game.bans[a].map((ban, i) =>
-      [i + 1, hero(ban), hero(game.bans[b][i])])),
+      [i + 1, heroLink(ban), heroLink(game.bans[b][i])])),
     { link: game.vod ? `<span class="more">${sourceLink(game.vod, "Replay")}</span>` : "" });
 }
 
@@ -256,7 +269,7 @@ function gamePlayers(game) {
     players.map(player => [team, player]));
   return panel("Player scoreboard and loadouts", table(["Player", "Team", "Hero", "Role", "K/D/A", "KDA", "Gold",
     "Hero damage", "Damage taken", "Tower damage", "Item IDs", "Emblem ID", "Talent IDs"], entries.map(([team, player]) => [
-    playerName(team, player.player), teamLink(team), hero(player.hero), esc(player.role), `${player.kills}/${player.deaths}/${player.assists}`,
+    playerName(team, player.player), teamLink(team), heroLink(player.hero), esc(player.role), `${player.kills}/${player.deaths}/${player.assists}`,
     player.publishedKda ?? "—", format(player.gold), format(player.damage), format(player.damageTaken),
     format(player.towerDamage), esc(player.items.join(" / ") || "—"), esc(player.emblem || "—"), esc(player.talents.join(" / ") || "—"),
   ])), { note: "Loadout IDs match the published MPL asset identifiers." });
@@ -412,7 +425,7 @@ function renderDraftTables(games) {
   const start = (page - 1) * perPage;
   document.querySelector("#pair-results").innerHTML = panel(filters.pair === "synergy" ? "Same-team pair results" : "Opposing-pick results",
     pairs.length ? table(["Hero", filters.pair === "synergy" ? "Teammate" : "Opponent", "Games", "Wins", "Win %"],
-      pairs.slice(start, start + perPage).map(row => [hero(row.hero), hero(row.other), row.games, row.wins, rate(row.rate)])) +
+      pairs.slice(start, start + perPage).map(row => [heroLink(row.hero), heroLink(row.other), row.games, row.wins, rate(row.rate)])) +
       pager(page, pages, "data-pair-page") :
       empty("No pairs meet the current search and minimum sample."), {
     sub: `${pairs.length} pairings`,
@@ -496,6 +509,33 @@ function profileHeader({ back, image, title, subtitle, metrics }) {
     </header>`;
 }
 
+function heroProfile(games, match) {
+  const [, id] = location.hash.slice(1).split("/");
+  const back = '<a href="#draft">← Draft rankings</a>';
+  if (!Object.hasOwn(data.heroes, id)) return heading("Hero unavailable", scopeName(match), back);
+  const stats = draftStats(games).find(row => row.hero === id);
+  const { picks = 0, bans = 0, wins = 0, roles: playedRoles = [] } = stats ?? {};
+  const minimum = Number(filters.counterMin);
+  const counters = pairStats(games, "", "counter").filter(row => row.other === id && row.games >= minimum)
+    .sort((a, b) => b.rate - a.rate || b.games - a.games || data.heroes[a.hero].localeCompare(data.heroes[b.hero]));
+
+  return profileHeader({ back, image: heroPhoto(id), title: data.heroes[id],
+    subtitle: `${esc(scopeName(match))} · ${games.length} games${playedRoles.length ? " · " + esc(playedRoles.join(" / ")) : ""}`,
+    metrics: [["Pick rate", `${rate(ratio(picks, games.length))} · ${picks}/${games.length}`],
+      ["Ban rate", `${rate(ratio(bans, games.length))} · ${bans}/${games.length}`],
+      ["Win rate when picked", `${rate(ratio(wins, picks))} · ${wins}/${picks}`],
+      ["Draft presence", rate(ratio(picks + bans, games.length))]] }) +
+    `<div class="stack profile-stack">
+      <div class="hero-controls">${select("Minimum matchup games", "counterMin",
+        ["1", "2", "3", "5", "10"].map(value => [value, value]), filters.counterMin)}</div>
+      ${panel("Observed counters", counters.length ? table(["Opponent hero", "Games faced", "Opponent wins", "Opponent win rate"],
+        counters.map(row => [heroLink(row.hero), row.games, row.wins, rate(row.rate)])) :
+        empty("No opposing picks meet the minimum for this scope."), {
+          note: "Ranked by opponent win rate, with larger samples first on ties. These are observed results when both heroes were picked on opposing teams. Small samples can produce extreme rates.",
+        })}
+    </div>`;
+}
+
 function teams() {
   return heading("Teams", "MPL Philippines · Season 18") +
     `<div class="team-directory">${standings(data.matches).map(row =>
@@ -545,13 +585,13 @@ function playerProfile() {
       ["Damage/min", format(stats.dpm)], ["Gold/min", format(stats.gpm)]] }) +
     `<div class="profile-columns">
     ${panel("Hero pool", table(["Hero", "Games", "Wins", "Win rate"], pool.map(row =>
-      [hero(row.id), row.count, row.wins, rate(ratio(row.wins, row.count))])), { sub: `${pool.length} unique heroes` })}
+      [heroLink(row.id), row.count, row.wins, rate(ratio(row.wins, row.count))])), { sub: `${pool.length} unique heroes` })}
     ${panel("Game log", table(["Date", "Opponent", "Game", "Result", "Hero", "K/D/A", "Gold", "Damage"], entries.slice().reverse().map(({ game, row }) => {
       const opponent = game.match.teams.find(code => code !== team);
       const href = `?series=${encodeURIComponent(game.match.id)}&game=${game.number}#overview`;
       return [date(game.match.date), teamLink(opponent), `<a class="entity-link" href="${esc(href)}">Game ${game.number}</a>`,
         tag(game.winner === team ? "blue" : "red", game.winner === team ? "Win" : "Loss"),
-        hero(row.hero), kdaLine(row), format(row.gold), format(row.damage)];
+        heroLink(row.hero), kdaLine(row), format(row.gold), format(row.damage)];
     })), { sub: "Season 18", note: "Kill participation uses total kills plus assists divided by team kills in these games. Per-minute rates use total minutes played." })}
     </div>`;
 }
@@ -596,14 +636,14 @@ function render() {
   observer?.disconnect();
   const active = route();
   scope.closest(".scope").hidden = ["series", "teams", "teamProfile", "playerProfile"].includes(active);
-  const navSection = { playerProfile: "players", teamProfile: "teams" }[active] ?? active;
+  const navSection = { playerProfile: "players", teamProfile: "teams", heroProfile: "draft" }[active] ?? active;
   for (const link of nav) {
     if (link.dataset.view === navSection) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   const games = allGames();
   const match = selected();
-  const routes = { overview, series, draft, macro, players, teams, teamProfile, playerProfile, data: dataPage };
+  const routes = { overview, series, draft, macro, players, teams, teamProfile, playerProfile, heroProfile, data: dataPage };
   view.innerHTML = routes[active](games, match);
   const canvas = view.querySelector("canvas");
   if (canvas && match) drawChart(canvas, match);
