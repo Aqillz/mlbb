@@ -14,7 +14,10 @@
 <body>
   <a class="skip" href="#content">Skip to content</a>
   <aside class="rail" aria-label="Workspace">
-    <a class="brand" href="#overview"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Matchlab<small>MLBB Analytics</small></span></a>
+    <a class="brand" href="#overview">
+      <img class="brand-logo" src="assets/mlbb-logo.png" alt="Mobile Legends: Bang Bang">
+      <span id="dashboard-name">Matchlab</span>
+    </a>
     <nav aria-label="Analytics">
       <a href="#overview" data-view="overview"><span class="nav-icon" aria-hidden="true">▤</span>Overview</a>
       <a href="#series" data-view="series"><span class="nav-icon" aria-hidden="true">▥</span>Series</a>
@@ -28,9 +31,29 @@
   <main id="content" tabindex="-1">
     <header class="toolbar">
       <div class="context">MPL Philippines <span>/</span> Season 18</div>
-      <label class="scope">Scope <select id="scope" disabled><option>Loading match data</option></select></label>
+      <div class="toolbar-actions">
+        <label class="scope">Scope <select id="scope" disabled><option>Loading match data</option></select></label>
+        <button class="button" id="edit-layout" type="button">Edit layout</button>
+      </div>
     </header>
     <div id="view" class="page" aria-live="polite"><p>Loading match data…</p></div>
   </main>
+  <dialog id="layout-dialog" aria-labelledby="layout-title">
+    <form id="layout-form">
+      <h2 id="layout-title">Edit dashboard layout</h2>
+      <p class="detail">Your layout is saved in this browser.</p>
+      <label class="control">Dashboard name <input name="title" maxlength="36" required></label>
+      <label class="control">Table spacing
+        <select name="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>
+      </label>
+      <fieldset><legend>Season overview sections</legend><div id="layout-sections"></div></fieldset>
+      <p id="layout-status" role="status" class="detail"></p>
+      <div class="layout-buttons">
+        <button type="button" class="button" id="layout-reset">Reset defaults</button>
+        <button type="button" class="button" id="layout-cancel">Cancel</button>
+        <button type="submit" class="button button-primary">Save layout</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

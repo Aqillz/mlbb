@@ -26,12 +26,9 @@ button, select { cursor: pointer; }
 .skip { position: fixed; z-index: 3; left: 1rem; top: -4rem; background: white; padding: .65rem; }
 .skip:focus { top: 1rem; }
 .rail { width: 216px; position: fixed; inset: 0 auto 0 0; background: var(--rail); color: #fff; display: flex; flex-direction: column; padding: 25px 16px 23px; }
-.brand { display: flex; align-items: center; gap: 11px; text-decoration: none; margin: 0 8px 44px; font-size: 1.15rem; font-weight: 700; letter-spacing: -.02em; }
-.brand small, .rail-footer span { display: block; color: #a9b8b4; font-size: .79rem; font-weight: 500; letter-spacing: 0; }
-.mark { background: var(--accent); border-radius: 5px; color: var(--rail); width: 35px; height: 35px; flex: 0 0 35px; display: flex; justify-content: center; align-items: end; gap: 3px; padding-bottom: 9px; }
-.mark i { background: currentColor; width: 3px; height: 7px; }
-.mark i:nth-child(2) { height: 11px; }
-.mark i:nth-child(3) { height: 15px; }
+.brand { display: grid; align-items: center; gap: 10px; text-decoration: none; margin: 0 8px 24px; font-size: 1.15rem; font-weight: 700; overflow-wrap: anywhere; }
+.brand-logo { display: block; width: 144px; height: 60px; object-fit: cover; border-radius: 5px; background: #fff; }
+.rail-footer span { display: block; color: #a9b8b4; font-size: .79rem; font-weight: 500; letter-spacing: 0; }
 .rail nav { display: grid; gap: 5px; }
 .rail nav a { display: flex; align-items: center; gap: 11px; padding: 11px 13px; color: #bfcac7; font-weight: 600; font-size: .92rem; text-decoration: none; border-radius: 5px; }
 .rail nav a:hover { background: #273433; color: white; }
@@ -41,6 +38,28 @@ button, select { cursor: pointer; }
 .rail-footer span { margin-top: 3px; }
 main { margin-left: 216px; }
 .toolbar { min-height: 66px; padding: 12px clamp(20px, 3.2vw, 51px); border-bottom: 1px solid var(--line); background: var(--white); display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.toolbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.overview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px; }
+.overview-grid > div { min-width: 0; }
+.overview-grid > :is([data-section=results], [data-section=teams]) { grid-column: 1 / -1; }
+.player-name { display: inline-flex; gap: 9px; align-items: center; }
+.player-name img { object-fit: cover; object-position: center 20%; border-radius: 5px; background: #edf0ea; flex: 0 0 auto; }
+.team-logo { object-fit: contain; vertical-align: middle; border-radius: 5px; background: white; padding: 2px; }
+body[data-density="compact"] :is(td, th) { padding-block: 4px; }
+body[data-density="compact"] .player-name img { width: 29px; height: 29px; }
+#layout-dialog { max-width: min(510px, calc(100vw - 24px)); width: 100%; max-height: 88vh; border: 1px solid var(--line); border-radius: 10px; padding: 20px; color: var(--ink); }
+#layout-dialog::backdrop { background: #19232288; }
+#layout-form { display: grid; gap: 13px; }
+#layout-form .control { justify-content: space-between; }
+#layout-form input[name=title] { width: min(15rem, 60%); border: 1px solid var(--line); border-radius: 5px; padding: 8px; }
+#layout-form fieldset { border: 1px solid var(--line); border-radius: 5px; margin: 0; }
+.layout-row { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; margin-block: 5px; align-items: center; font-size: .86rem; }
+.layout-row label { display: flex; gap: 6px; align-items: center; }
+.layout-row button:disabled { opacity: .45; cursor: default; }
+.layout-buttons { display: flex; justify-content: end; flex-wrap: wrap; gap: 7px; }
+.button-primary { background: var(--accent) !important; }
+@media (max-width: 850px) { .overview-grid { grid-template-columns: 1fr; } }
+@media (max-width: 650px) { .brand-logo { width: 104px; height: 43px; } .brand { display: flex; } }
 .context, .scope { font-size: .87rem; font-weight: 600; color: var(--muted); }
 .context span { margin-inline: 7px; color: #71817a; }
 .scope, .control { display: flex; gap: 8px; align-items: center; }

@@ -1,4 +1,6 @@
 import { advantage, draftStats, gamesIn, matchesIn, pairStats, playerStats, ratio, roles, sourceDifferences, standings, sum, teamStats } from "./analytics.mjs";
+import { applyLayout, enableLayoutEditor, loadLayout } from "./layout.mjs";
+import portraits from "./portraits.mjs";
 
 const view = document.querySelector("#view");
 const scope = document.querySelector("#scope");
@@ -20,6 +22,18 @@ let data;
 let matchId;
 let activeGame = 0;
 let observer;
+let layout = loadLayout();
+applyLayout(layout);
+enableLayoutEditor(() => layout, next => {
+  layout = next;
+  applyLayout(layout);
+  if (data) render();
+});
+view.addEventListener("error", event => {
+  if (event.target.matches("img[data-portrait]") && !event.target.src.endsWith("/assets/blank.png")) {
+    event.target.src = "assets/blank.png";
+  }
+}, true);
 const timelines = new Map();
 const filters = { team: "", hero: "", draftSort: "presence", pair: "synergy", min: "2", playerTeam: "", role: "",
   playerSort: "games", seriesTeam: "", seriesFilter: "", seriesPhase: "", seriesPage: 1, pairPage: 1, timelinePlayer: "" };
@@ -33,6 +47,17 @@ const scopeName = match => match ? shortTitle(match) : ({ regular: "Regular seas
 const date = stamp => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(stamp));
 const tag = (side, label) => `<span class="tag ${side}">${esc(label)}</span>`;
 const empty = message => `<p class="empty">${esc(message)}</p>`;
+
+function playerName(team, name) {
+  const club = team.toLowerCase();
+  const key = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const photo = portraits[club]?.includes(key) ? `assets/${club}/${key}.png` : "assets/blank.png";
+  return `<span class="player-name"><img src="${photo}" alt="" data-portrait loading="lazy" width="42" height="42"><span>${esc(name)}</span></span>`;
+}
+
+function teamLogo(team) {
+  return `<img class="team-logo" src="assets/${esc(team.toLowerCase())}/logo.png" alt="" width="28" height="28">`;
+}
 
 function table(labels, rows) {
   return `<div class="scroll" tabindex="0" role="region" aria-label="${esc(labels[0])} table"><table>
@@ -163,10 +188,10 @@ function scoreplate(match, games) {
     <div class="scoreplate">
       <div class="hero-meta"><strong>${esc(match.stage)}</strong><span>BO${match.bestOf}</span><span>Patch ${esc(match.patch)}</span></div>
       <div class="scoreline">
-        <div class="score-team"><strong>${teamTitle(a)}</strong><span>${esc(data.teams[a])}</span></div>
+        <div class="score-team"><strong>${teamLogo(a)} ${teamTitle(a)}</strong><span>${esc(data.teams[a])}</span></div>
         <div class="score" aria-label="${match.score[0]} to ${match.score[1]}">${match.score.map((score, i) =>
           score > match.score[1 - i] ? `<b>${score}</b>` : score).join("<i>:</i>")}</div>
-        <div class="score-team"><strong>${teamTitle(b)}</strong><span>${esc(data.teams[b])}</span></div>
+        <div class="score-team"><strong>${teamTitle(b)} ${teamLogo(b)}</strong><span>${esc(data.teams[b])}</span></div>
       </div>
       <div class="hero-meta"><span>${date(match.date)} · ${esc(match.time)} PHT</span></div>
     </div>
@@ -206,7 +231,7 @@ function gamePlayers(game) {
     players.map(player => [team, player]));
   return panel("Player scoreboard and loadouts", table(["Player", "Team", "Hero", "Role", "K/D/A", "KDA", "Gold",
     "Hero damage", "Damage taken", "Tower damage", "Item IDs", "Emblem ID", "Talent IDs"], entries.map(([team, player]) => [
-    esc(player.player), teamTitle(team), hero(player.hero), esc(player.role), `${player.kills}/${player.deaths}/${player.assists}`,
+    playerName(team, player.player), teamTitle(team), hero(player.hero), esc(player.role), `${player.kills}/${player.deaths}/${player.assists}`,
     player.publishedKda ?? "—", format(player.gold), format(player.damage), format(player.damageTaken),
     format(player.towerDamage), esc(player.items.join(" / ") || "—"), esc(player.emblem || "—"), esc(player.talents.join(" / ") || "—"),
   ])), { note: "Loadout IDs match the published MPL asset identifiers." });
@@ -305,13 +330,19 @@ function overview(games, match) {
     const regular = matches.filter(row => row.phase === "Regular Season");
     const playoffs = matches.filter(row => row.phase === "Playoffs");
     const highlights = playoffs.length ? playoffs.slice().reverse() : matches.slice(-8).reverse();
+    const sections = {
+      standings: () => panel(regular.length ? "Regular season standings" : "Playoff team results",
+        standingsTable(regular.length ? regular : playoffs)),
+      scouting: () => scoutingNotes(games),
+      results: () => panel(playoffs.length ? "Playoff bracket results" : "Latest series", seriesTable(highlights),
+        { link: '<a class="more" href="#series">All series</a>' }),
+      teams: () => panel("Team performance", teamTable(games)),
+    };
+    const body = layout.sections.filter(section => section.visible).map(({ id }) =>
+      `<div data-section="${id}">${sections[id]()}</div>`).join("");
     return heading(scopeName(), data.season, '<a class="button" href="#series">Explore series</a>') +
       seasonPlate(matches, games, scopeName()) +
-      `<div class="grid">${panel(regular.length ? "Regular season standings" : "Playoff team results",
-        standingsTable(regular.length ? regular : playoffs))}${scoutingNotes(games)}</div>
-      <div class="spaced">${panel(playoffs.length ? "Playoff bracket results" : "Latest series", seriesTable(highlights),
-        { link: '<a class="more" href="#series">All series</a>' })}</div>
-      <div class="spaced">${panel("Team performance", teamTable(games))}</div>`;
+      `<div class="overview-grid">${body}</div>`;
   }
   const game = games.find(item => item.number === activeGame);
   const source = `<a class="button" href="${esc(match.source)}" rel="noreferrer">Official scoreboard</a>`;
@@ -406,7 +437,7 @@ function players(games, match) {
   const stats = playerStats(subset);
   stats.sort((a, b) => (b[filters.playerSort] ?? -1) - (a[filters.playerSort] ?? -1));
   const leaders = stats.length ? table(["Player", "Team", "Role", "Games", "Wins", "K/D/A", "KDA", "KP", "Damage/min", "Gold/min", "Tower damage", "Hero pool"],
-    stats.map(row => [esc(row.player), teamTitle(row.team), esc(row.roles.join(" / ")), row.games, row.wins, `${row.kills}/${row.deaths}/${row.assists}`,
+    stats.map(row => [playerName(row.team, row.player), teamTitle(row.team), esc(row.roles.join(" / ")), row.games, row.wins, `${row.kills}/${row.deaths}/${row.assists}`,
       row.kda.toFixed(2), rate(row.kp), format(row.dpm), format(row.gpm), format(row.towerDamage),
       `<span title="${row.pool.map(hero).join(", ")}">${row.pool.length} · ${row.pool.map(hero).join(", ")}</span>`])) :
     empty("No players match this team and role.");
