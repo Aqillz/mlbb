@@ -40,7 +40,12 @@ const filters = { team: "", hero: "", draftSort: "presence", pair: "synergy", mi
 const hero = id => esc(data.heroes[id] ?? id);
 const allGames = () => gamesIn(data, matchId);
 const selected = () => data.matches.find(match => match.id === matchId);
-const route = () => nav.some(link => link.dataset.view === location.hash.slice(1)) ? location.hash.slice(1) : "overview";
+const route = () => {
+  const [section, detail] = location.hash.slice(1).split("/");
+  if (detail && section === "players") return "playerProfile";
+  if (detail && section === "teams") return "teamProfile";
+  return nav.some(link => link.dataset.view === section) ? section : "overview";
+};
 const teamTitle = code => code === "ONIC" ? "ONIC PH" : code;
 const shortTitle = match => match.teams.map(teamTitle).join(" vs ");
 const scopeName = match => match ? shortTitle(match) : ({ regular: "Regular season", playoffs: "Playoffs" }[matchId] ?? "Full season");
@@ -48,20 +53,34 @@ const date = stamp => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: 
 const tag = (side, label) => `<span class="tag ${side}">${esc(label)}</span>`;
 const empty = message => `<p class="empty">${esc(message)}</p>`;
 
-function playerName(team, name) {
+const teamHref = team => `#teams/${encodeURIComponent(team)}`;
+const playerHref = (team, name) => `#players/${encodeURIComponent(team)}/${encodeURIComponent(name)}`;
+const teamLink = team => `<a class="entity-link" href="${esc(teamHref(team))}">${teamTitle(team)}</a>`;
+const kdaLine = row => `${row.kills}/${row.deaths}/${row.assists}`;
+
+function playerPhoto(team, name) {
   const club = team.toLowerCase();
   const key = name.toLowerCase().replace(/[^a-z0-9]/g, "");
   const photo = portraits[club]?.includes(key) ? `assets/${club}/${key}.png` : "assets/blank.png";
-  return `<span class="player-name"><img src="${photo}" alt="" data-portrait loading="lazy" width="42" height="42"><span>${esc(name)}</span></span>`;
+  return `<img src="${photo}" alt="" data-portrait loading="lazy" width="42" height="42">`;
+}
+
+function playerName(team, name) {
+  return `<a class="player-name entity-link" href="${esc(playerHref(team, name))}">${playerPhoto(team, name)}<span>${esc(name)}</span></a>`;
 }
 
 function teamLogo(team) {
   return `<img class="team-logo" src="assets/${esc(team.toLowerCase())}/logo.png" alt="" width="28" height="28">`;
 }
 
-function table(labels, rows) {
+function table(labels, rows, sort = {}) {
   return `<div class="scroll" tabindex="0" role="region" aria-label="${esc(labels[0])} table"><table>
-    <thead><tr>${labels.map(label => `<th scope="col">${esc(label)}</th>`).join("")}</tr></thead>
+    <thead><tr>${labels.map(label => {
+      const key = sort[label];
+      const current = key && key === filters.draftSort;
+      return key ? `<th scope="col"${current ? ' aria-sort="descending"' : ""}><button class="column-sort" data-draft-sort="${key}">${esc(label)} <span aria-hidden="true">${current ? "↓" : "↕"}</span></button></th>`
+        : `<th scope="col">${esc(label)}</th>`;
+    }).join("")}</tr></thead>
     <tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join("")}</tr>`).join("")}</tbody>
   </table></div>`;
 }
@@ -89,10 +108,10 @@ function teamsFor(games) {
   return [["", "All teams"], ...teamStats(games).map(row => [row.team, teamTitle(row.team)])];
 }
 
-function draftTable(rows, limit) {
+function draftTable(rows, limit, sortable = false) {
   return rows.length ? table(["Hero", "Picks", "Bans", "Presence", "Pick win %", "Roles"], rows.slice(0, limit).map(row =>
     [hero(row.hero), row.picks, row.bans, `<span class="rate">${rate(row.presence)}</span>`,
-      rate(row.winRate), esc(row.roles.join(" / ") || "—")])) : empty("No heroes match this filter.");
+      rate(row.winRate), esc(row.roles.join(" / ") || "—")]), sortable ? { Picks: "picks", Bans: "bans", Presence: "presence", "Pick win %": "winRate", Roles: "roles" } : {}) : empty("No heroes match this filter.");
 }
 
 function gameStrip(match) {
@@ -104,7 +123,7 @@ function gameStrip(match) {
 
 function teamTable(games) {
   return table(["Team", "W–L", "Avg time", "Kills", "Turtles", "Lords", "Towers", "Hero pool"],
-    teamStats(games).map(row => [teamTitle(row.team), `${row.wins}–${row.games - row.wins}`, clock(row.duration),
+    teamStats(games).map(row => [teamLink(row.team), `${row.wins}–${row.games - row.wins}`, clock(row.duration),
       format(row.kills), row.turtles, row.lords, row.towers, row.pool]));
 }
 
@@ -174,7 +193,7 @@ function seasonPlate(matches, games, headingText) {
 
 function standingsTable(matches) {
   return table(["Team", "Series W–L", "Game W–L", "Game diff.", "Game win %"], standings(matches).map(row => [
-    `${teamTitle(row.team)} <span class="detail">${esc(data.teams[row.team])}</span>`,
+    `${teamLink(row.team)} <span class="detail">${esc(data.teams[row.team])}</span>`,
     `${row.wins}–${row.series - row.wins}`, `${row.gamesWon}–${row.gamesLost}`, signed(row.diff),
     rate(ratio(row.gamesWon, row.gamesWon + row.gamesLost)),
   ]));
@@ -188,10 +207,10 @@ function scoreplate(match, games) {
     <div class="scoreplate">
       <div class="hero-meta"><strong>${esc(match.stage)}</strong><span>BO${match.bestOf}</span><span>Patch ${esc(match.patch)}</span></div>
       <div class="scoreline">
-        <div class="score-team"><strong>${teamLogo(a)} ${teamTitle(a)}</strong><span>${esc(data.teams[a])}</span></div>
+        <div class="score-team"><strong>${teamLogo(a)} ${teamLink(a)}</strong><span>${esc(data.teams[a])}</span></div>
         <div class="score" aria-label="${match.score[0]} to ${match.score[1]}">${match.score.map((score, i) =>
           score > match.score[1 - i] ? `<b>${score}</b>` : score).join("<i>:</i>")}</div>
-        <div class="score-team"><strong>${teamTitle(b)} ${teamLogo(b)}</strong><span>${esc(data.teams[b])}</span></div>
+        <div class="score-team"><strong>${teamLink(b)} ${teamLogo(b)}</strong><span>${esc(data.teams[b])}</span></div>
       </div>
       <div class="hero-meta"><span>${date(match.date)} · ${esc(match.time)} PHT</span></div>
     </div>
@@ -206,7 +225,13 @@ function scoreplate(match, games) {
 function scorecard(game) {
   const [a, b] = game.match.teams;
   const line = (label, field) => [label, format(game.teams[a][field]), format(game.teams[b][field])];
-  return panel(`Game ${game.number} scoreboard`, table(["Metric", teamTitle(a), teamTitle(b)], [
+  const side = (team, color) => `<div class="game-side ${color}">
+    ${teamLogo(team)} <strong>${teamLink(team)}</strong><span>${game.winner === team ? "Win" : "Loss"}</span>
+    <b>${format(game.teams[team].kills)}</b></div>`;
+  const board = `<div class="match-board">${side(game.blue, "blue")}
+    <div class="match-board-time"><strong>${clock(game.duration)}</strong><span>Game ${game.number} · Kills</span></div>
+    ${side(game.red, "red")}</div>`;
+  return panel(`Game ${game.number} scoreboard`, board + table(["Metric", teamTitle(a), teamTitle(b)], [
     ["Side", tag(game.blue === a ? "blue" : "red", game.blue === a ? "Blue" : "Red"), tag(game.blue === b ? "blue" : "red", game.blue === b ? "Blue" : "Red")],
     ...[["Kills", "kills"], ["Deaths", "deaths"], ["Assists", "assists"], ["Final gold", "gold"], ["Gold/min", "gpm"],
       ["Hero damage", "damage"], ["Damage/min", "dpm"], ["Red buffs", "redBuffs"], ["Blue buffs", "blueBuffs"],
@@ -231,7 +256,7 @@ function gamePlayers(game) {
     players.map(player => [team, player]));
   return panel("Player scoreboard and loadouts", table(["Player", "Team", "Hero", "Role", "K/D/A", "KDA", "Gold",
     "Hero damage", "Damage taken", "Tower damage", "Item IDs", "Emblem ID", "Talent IDs"], entries.map(([team, player]) => [
-    playerName(team, player.player), teamTitle(team), hero(player.hero), esc(player.role), `${player.kills}/${player.deaths}/${player.assists}`,
+    playerName(team, player.player), teamLink(team), hero(player.hero), esc(player.role), `${player.kills}/${player.deaths}/${player.assists}`,
     player.publishedKda ?? "—", format(player.gold), format(player.damage), format(player.damageTaken),
     format(player.towerDamage), esc(player.items.join(" / ") || "—"), esc(player.emblem || "—"), esc(player.talents.join(" / ") || "—"),
   ])), { note: "Loadout IDs match the published MPL asset identifiers." });
@@ -376,7 +401,7 @@ function renderDraftTables(games) {
   const rows = draftStats(games, team).filter(row => (data.heroes[row.hero] ?? row.hero).toLowerCase().includes(query));
   const value = row => key === "roles" ? row.roles.length : (row[key] ?? -1);
   rows.sort((a, b) => value(b) - value(a));
-  document.querySelector("#hero-results").innerHTML = panel("Hero presence", draftTable(rows), {
+  document.querySelector("#hero-results").innerHTML = panel("Hero presence", draftTable(rows, undefined, true), {
     note: "Presence is games picked or banned divided by games in scope. Pick win rate uses picks only. Multiple roles indicate observed flex picks.",
   });
   const pairs = pairStats(games, team, filters.pair).filter(row => row.games >= Number(filters.min) &&
@@ -436,8 +461,16 @@ function players(games, match) {
     [code, rows.filter(row => (!team || code === team) && (!filters.role || row.role === filters.role))])) }));
   const stats = playerStats(subset);
   stats.sort((a, b) => (b[filters.playerSort] ?? -1) - (a[filters.playerSort] ?? -1));
+  const statLeaders = [
+    ["Kills", "kills", format], ["Assists", "assists", format], ["Damage/min", "dpm", format], ["Gold/min", "gpm", format],
+  ].map(([label, key, display]) => {
+    const leader = stats.reduce((best, row) => best == null || row[key] > best[key] ? row : best, null);
+    return leader ? `<a class="roster-player" href="${esc(playerHref(leader.team, leader.player))}">
+      ${playerPhoto(leader.team, leader.player)}<div><strong>${esc(leader.player)}</strong>
+      <span>${display(leader[key])} ${label.toLowerCase()} · ${leader.games} games</span></div></a>` : "";
+  });
   const leaders = stats.length ? table(["Player", "Team", "Role", "Games", "Wins", "K/D/A", "KDA", "KP", "Damage/min", "Gold/min", "Tower damage", "Hero pool"],
-    stats.map(row => [playerName(row.team, row.player), teamTitle(row.team), esc(row.roles.join(" / ")), row.games, row.wins, `${row.kills}/${row.deaths}/${row.assists}`,
+    stats.map(row => [playerName(row.team, row.player), teamLink(row.team), esc(row.roles.join(" / ")), row.games, row.wins, `${row.kills}/${row.deaths}/${row.assists}`,
       row.kda.toFixed(2), rate(row.kp), format(row.dpm), format(row.gpm), format(row.towerDamage),
       `<span title="${row.pool.map(hero).join(", ")}">${row.pool.length} · ${row.pool.map(hero).join(", ")}</span>`])) :
     empty("No players match this team and role.");
@@ -446,7 +479,81 @@ function players(games, match) {
     `<div class="tools">${select("Team", "playerTeam", teams, team)}
       ${select("Role", "role", [["", "All roles"], ...roles.map(role => [role, role])], filters.role)}
       ${select("Sort players", "playerSort", [["games", "Games"], ["kp", "Kill participation"], ["dpm", "Damage/min"], ["gpm", "Gold/min"], ["kda", "KDA"], ["towerDamage", "Tower damage"]], filters.playerSort)}
-    </div>${panel("Player profiles", leaders, { note: "KP uses total kills plus assists divided by team kills in the player’s games. Per-minute rates use total minutes played. Individual objective secures are unavailable." })}`;
+    </div><div class="stack">${stats.length ? panel("Stat leaders", `<div class="roster-grid">${statLeaders.join("")}</div>`) : ""}
+    ${panel("Player profiles", leaders, { note: "KP uses total kills plus assists divided by team kills in the player’s games. Per-minute rates use total minutes played. Individual objective secures are unavailable." })}</div>`;
+}
+
+function profileMetrics(entries) {
+  return `<dl class="profile-metrics">${entries.map(([label, value]) =>
+    `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>`;
+}
+
+function profileHeader({ back, image, title, subtitle, metrics }) {
+  return `<div class="profile-return">${back}</div>
+    <header class="profile-header"><div class="profile-identity">${image}
+      <div><h1>${esc(title)}</h1><p>${subtitle}</p></div></div>
+      ${profileMetrics(metrics)}
+    </header>`;
+}
+
+function teams() {
+  return heading("Teams", "MPL Philippines · Season 18") +
+    `<div class="team-directory">${standings(data.matches).map(row =>
+      `<a class="directory-team" href="${esc(teamHref(row.team))}">
+        ${teamLogo(row.team)}<div><strong>${esc(data.teams[row.team])}</strong>
+        <span>${row.wins}–${row.series - row.wins} series · ${row.gamesWon}–${row.gamesLost} games</span></div>
+        <span aria-hidden="true">→</span></a>`).join("")}</div>`;
+}
+
+function teamProfile() {
+  const [, team] = location.hash.slice(1).split("/");
+  const back = '<a href="#teams">← All teams</a>';
+  const matches = data.matches.filter(match => match.teams.includes(team));
+  if (!matches.length) return heading("Team unavailable", "Season 18 team directory", back);
+  const games = gamesIn(data).filter(game => team in game.teams);
+  const stats = teamStats(games).find(row => row.team === team);
+  const record = standings(matches).find(row => row.team === team);
+  const roster = playerStats(games).filter(row => row.team === team);
+  return profileHeader({ back, image: teamLogo(team), title: data.teams[team],
+    subtitle: "MPL Philippines · Season 18",
+    metrics: [["Series W–L", `${record.wins}–${record.series - record.wins}`],
+      ["Game W–L", `${stats.wins}–${stats.games - stats.wins}`], ["Game win rate", rate(ratio(stats.wins, stats.games))],
+      ["Avg duration", clock(stats.duration)], ["Hero pool", stats.pool]] }) +
+    `<div class="stack profile-stack">${panel("Season roster", `<div class="roster-grid">${roster.map(row =>
+      `<a class="roster-player" href="${esc(playerHref(team, row.player))}">
+        ${playerPhoto(team, row.player)}<div><strong>${esc(row.player)}</strong>
+        <span>${esc(row.roles.join(" / "))}</span><span>${row.games} games · ${row.kda.toFixed(2)} KDA</span></div></a>`).join("")}</div>`)}
+    ${panel("Series results", seriesTable(matches.slice().reverse()))}</div>`;
+}
+
+function playerProfile() {
+  const [, team] = location.hash.slice(1).split("/");
+  const back = '<a href="#players">← All players</a>';
+  const games = gamesIn(data);
+  const stats = playerStats(games).find(row => playerHref(row.team, row.player) === location.hash);
+  if (!stats) return heading("Player unavailable", "Season 18 player directory", back);
+  const entries = games.flatMap(game => (game.players[team] ?? []).filter(row => row.player === stats.player)
+    .map(row => ({ game, row })));
+  const pool = stats.pool.map(id => {
+    const picks = entries.filter(({ row }) => row.hero === id);
+    return { id, count: picks.length, wins: picks.filter(({ game }) => game.winner === team).length };
+  }).sort((a, b) => b.count - a.count || b.wins - a.wins);
+  return profileHeader({ back, image: playerPhoto(team, stats.player), title: stats.player,
+    subtitle: `<a class="entity-link" href="${esc(teamHref(team))}">${esc(data.teams[team])}</a> · ${esc(stats.roles.join(" / "))}`,
+    metrics: [["Games", stats.games], ["Win rate", rate(ratio(stats.wins, stats.games))],
+      ["KDA", stats.kda.toFixed(2)], ["Kill participation", rate(stats.kp)],
+      ["Damage/min", format(stats.dpm)], ["Gold/min", format(stats.gpm)]] }) +
+    `<div class="profile-columns">
+    ${panel("Hero pool", table(["Hero", "Games", "Wins", "Win rate"], pool.map(row =>
+      [hero(row.id), row.count, row.wins, rate(ratio(row.wins, row.count))])), { sub: `${pool.length} unique heroes` })}
+    ${panel("Game log", table(["Date", "Opponent", "Game", "Result", "Hero", "K/D/A", "Gold", "Damage"], entries.slice().reverse().map(({ game, row }) => {
+      const opponent = game.match.teams.find(code => code !== team);
+      const href = `?series=${encodeURIComponent(game.match.id)}&game=${game.number}#overview`;
+      return [date(game.match.date), teamLink(opponent), `<a class="entity-link" href="${esc(href)}">Game ${game.number}</a>`,
+        tag(game.winner === team ? "blue" : "red", game.winner === team ? "Win" : "Loss"),
+        hero(row.hero), kdaLine(row), format(row.gold), format(row.damage)];
+    })), { sub: "Season 18", note: "Kill participation uses total kills plus assists divided by team kills in these games. Per-minute rates use total minutes played." })}
+    </div>`;
 }
 
 function dataPage(games) {
@@ -488,14 +595,15 @@ function dataPage(games) {
 function render() {
   observer?.disconnect();
   const active = route();
-  scope.closest(".scope").hidden = active === "series";
+  scope.closest(".scope").hidden = ["series", "teams", "teamProfile", "playerProfile"].includes(active);
+  const navSection = { playerProfile: "players", teamProfile: "teams" }[active] ?? active;
   for (const link of nav) {
-    if (link.dataset.view === active) link.setAttribute("aria-current", "page");
+    if (link.dataset.view === navSection) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   const games = allGames();
   const match = selected();
-  const routes = { overview, series, draft, macro, players, data: dataPage };
+  const routes = { overview, series, draft, macro, players, teams, teamProfile, playerProfile, data: dataPage };
   view.innerHTML = routes[active](games, match);
   const canvas = view.querySelector("canvas");
   if (canvas && match) drawChart(canvas, match);
@@ -564,6 +672,11 @@ try {
       setLocation();
       render();
       view.querySelector(`[data-game="${activeGame}"]`)?.focus();
+    } else if (button?.dataset.draftSort) {
+      filters.draftSort = button.dataset.draftSort;
+      view.querySelector("#draftSort").value = filters.draftSort;
+      renderDraftTables(allGames());
+      view.querySelector(`[data-draft-sort="${filters.draftSort}"]`)?.focus();
     } else if (button?.dataset.page) {
       filters.seriesPage = Number(button.dataset.page);
       renderSeriesTable();
@@ -614,6 +727,9 @@ try {
   window.addEventListener("hashchange", () => {
     if (location.hash === "#content") return;
     render();
+    const title = view.querySelector("h1");
+    title?.setAttribute("tabindex", "-1");
+    title?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   });
   render();
